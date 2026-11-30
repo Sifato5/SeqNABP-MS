@@ -5,11 +5,6 @@ from .utils import LABELS
 
 class EmbDataset(Dataset):
     def __init__(self, safetensors_path, metadata, indices):
-        """
-        safetensors_path: Path to the .safetensors file
-        metadata: The dictionary loaded from _metadata.json
-        indices: List of string protein_ids belonging to this fold split
-        """
         self.path = safetensors_path
         self.metadata = metadata
         self.idx = list(indices)
