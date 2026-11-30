@@ -5,6 +5,7 @@ from .utils import LABELS
 
 class EmbDataset(Dataset):
     def __init__(self, safetensors_path, metadata, indices):
+        
         self.path = safetensors_path
         self.metadata = metadata
         self.idx = list(indices)
