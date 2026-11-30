@@ -27,18 +27,18 @@ SeqNABP-MS is a sequence-based deep learning framework for identifying nucleic a
 
 ```text
 seqnabp/
-├── config.json          # Model and training hyperparameters
-├── requirements.txt     # Python dependencies
+├── config.json          
+├── requirements.txt     
 ├── data/
-│   └── proteins.csv     # Input sequences, labels, and cluster IDs
+│   └── proteins.csv    
 └── src/
-    ├── utils.py         # Label mappings, seeding, and device utilities
-    ├── embeddings.py    # ESM-2 residue embedding extraction (.safetensors)
-    ├── data_utils.py    # Lazy SafeTensors dataset and batch collation
-    ├── model.py         # SeqNABP-MS network architecture
-    ├── train.py         # Single-fold training and probability fusion
-    ├── evaluate.py      # Multi-class evaluation metrics
-    └── cv.py            # 5-fold cluster-grouped cross-validation pipeline
+    ├── utils.py         
+    ├── embeddings.py    
+    ├── data_utils.py    
+    ├── model.py         
+    ├── train.py         
+    ├── evaluate.py      
+    └── cv.py            
 ```
 
 ---
