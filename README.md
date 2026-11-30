@@ -35,7 +35,7 @@ seqnabp/
     ├── utils.py         # Label mappings, seeding, and device utilities
     ├── embeddings.py    # ESM-2 residue embedding extraction (.safetensors)
     ├── data_utils.py    # Lazy SafeTensors dataset and batch collation
-    ├── model.py         # SeqNABPX network architecture
+    ├── model.py         # SeqNABP-MS network architecture
     ├── train.py         # Single-fold training and probability fusion
     ├── evaluate.py      # Multi-class evaluation metrics
     └── cv.py            # 5-fold cluster-grouped cross-validation pipeline
