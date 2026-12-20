@@ -8,11 +8,7 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 from scipy.optimize import minimize
 from torch.utils.data import DataLoader
-from sklearn.model_selection import (
-    StratifiedKFold,
-    StratifiedGroupKFold,
-    train_test_split
-)
+from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.metrics import accuracy_score, log_loss
 
 from .model import SeqNABPMS
@@ -95,15 +91,22 @@ def fit_temperature_on_val(val_probs, val_y):
 
 def predict_loader(model, loader, dev):
     model.eval()
-    ys, ps = [], []
+    ys, ps, pids_out = [], [], []
     with torch.no_grad():
-        for x, m, yb, _ in loader:
+        for x, m, yb, pid_b in loader:
             o = model(x.to(dev), m.to(dev))
             pf = compute_fused_probs(o)
             ps.extend(pf.cpu().numpy())
             ys.extend(yb.tolist())
-    return np.asarray(ys, dtype=np.int64), np.asarray(ps, dtype=np.float64)
-def plot_fig3(y_all, p_uncal, p_cal, save_pdf):
+            pids_out.extend(pid_b)
+    return (
+        np.asarray(ys, dtype=np.int64),
+        np.asarray(ps, dtype=np.float64),
+        pids_out
+    )
+
+
+def plot_calibration_curves(y_all, p_uncal, p_cal, save_pdf):
     plt.rcParams["pdf.fonttype"] = 42
     plt.rcParams["ps.fonttype"] = 42
     sns.set_style("whitegrid")
@@ -195,52 +198,37 @@ def main():
     pids = np.array(list(metadata.keys()))
     y = np.array([int(metadata[p]["label"]) for p in pids])
 
-    has_clusters = all(
-        "cluster_id" in metadata[p]
-        and metadata[p]["cluster_id"] is not None
-        and str(metadata[p]["cluster_id"]).strip() != ""
-        for p in pids
-    )
-    use_groups = c.get("use_cluster_groups", True) and has_clusters
+    missing = [
+        p for p in pids
+        if "cluster_id" not in metadata[p]
+        or metadata[p]["cluster_id"] is None
+        or str(metadata[p]["cluster_id"]).strip() == ""
+    ]
+    if missing:
+        raise ValueError(
+            f"Missing cluster_id for {len(missing)} proteins; "
+            "cluster_id is required for homology-grouped calibration."
+        )
 
-    if use_groups:
-        groups = np.array([str(metadata[p]["cluster_id"]) for p in pids])
-        outer_cv = StratifiedGroupKFold(
-            n_splits=c["n_splits"], shuffle=True, random_state=c["seed"]
-        )
-        outer_splits = list(outer_cv.split(np.zeros(len(y)), y, groups))
-        print("Using 5-fold cluster-grouped stratified splits.")
-    else:
-        groups = None
-        outer_cv = StratifiedKFold(
-            n_splits=c["n_splits"], shuffle=True, random_state=c["seed"]
-        )
-        outer_splits = list(outer_cv.split(np.zeros(len(y)), y))
-        print("No cluster_id found; using 5-fold stratified splits.")
+    groups = np.array([str(metadata[p]["cluster_id"]) for p in pids])
+    outer_cv = StratifiedGroupKFold(
+        n_splits=c["n_splits"], shuffle=True, random_state=c["seed"]
+    )
+    outer_splits = list(outer_cv.split(np.zeros(len(y)), y, groups))
 
     out_dir = c["output_dir"]
     all_y_test, all_p_uncal, all_p_cal, fold_temps = [], [], [], []
+    oof_rows = []
 
     for fold, (tr_idx, te_idx) in enumerate(outer_splits, 1):
         tr_pids, te_pids = pids[tr_idx], pids[te_idx]
-        tr_y = y[tr_idx]
+        tr_y, tr_g = y[tr_idx], groups[tr_idx]
 
-        if use_groups:
-            tr_g = groups[tr_idx]
-            inner_cv = StratifiedGroupKFold(
-                n_splits=8, shuffle=True, random_state=int(c["seed"]) + fold
-            )
-            _, stop_idx = next(
-                inner_cv.split(np.zeros(len(tr_pids)), tr_y, tr_g)
-            )
-            val_pids = tr_pids[stop_idx]
-        else:
-            _, val_pids = train_test_split(
-                tr_pids,
-                test_size=0.12,
-                random_state=int(c["seed"]) + fold,
-                stratify=tr_y
-            )
+        inner_cv = StratifiedGroupKFold(
+            n_splits=8, shuffle=True, random_state=int(c["seed"]) + fold
+        )
+        _, stop_idx = next(inner_cv.split(np.zeros(len(tr_pids)), tr_y, tr_g))
+        val_pids = tr_pids[stop_idx]
 
         ckpt = torch.load(
             os.path.join(out_dir, f"fold_{fold}.pt"),
@@ -260,8 +248,8 @@ def main():
             batch_size=c["batch_size"], shuffle=False, collate_fn=collate
         )
 
-        vy, vp = predict_loader(model, val_loader, dev)
-        ty, tp = predict_loader(model, test_loader, dev)
+        vy, vp, _ = predict_loader(model, val_loader, dev)
+        ty, tp, te_ids_ordered = predict_loader(model, test_loader, dev)
 
         T_k = fit_temperature_on_val(vp, vy)
         tp_cal = apply_temp(tp, T_k)
@@ -273,9 +261,22 @@ def main():
             "Fitted_Temperature_T": round(T_k, 4)
         })
 
+        for pid_s, t_s, pc_s in zip(te_ids_ordered, ty, tp_cal):
+            oof_rows.append({
+                "fol
+                "protein_id": pid_s,
+                "true_id": int(t_s),
+                "pred_id": int(np.argmax(pc_s)),
+                "cal_prob_nonNABP": float(pc_s[0]),
+               
+     s[2]),
+                "cal_prob_SSB": float(pc_s[3]),
+                "calibrated_confidence": float(np.max(pc_s))
+            })
+
         all_y_test.append(ty)
         all_p_uncal.append(tp)
-        all_p_cal.append(tp_cal)
+        a
         del val_loader, test_loader
 
     y_pool = np.concatenate(all_y_test)
@@ -283,7 +284,7 @@ def main():
     pc_pool = np.vstack(all_p_cal)
 
     df_temps = pd.DataFrame(fold_temps)
-    print("\n=== Fitted Temperature per Fold (on Internal Validation Set) ===")
+    print("\n=== Fitted Temperature per Fold (on 1/8 Validation Split) ===")
     print(df_temps.to_string(index=False))
     print(f"Mean T = {df_temps['Fitted_Temperature_T'].mean():.4f} +/- "
           f"{df_temps['Fitted_Temperature_T'].std(ddof=1):.4f}")
@@ -308,21 +309,25 @@ def main():
             "AURC": round(aurc, 4)
         })
 
-    df_s3 = pd.DataFrame(summary_rows)
-    print("\n=== Updated Calibration Table (Pooled Outer Test Predictions) ===")
-    print(df_s3.to_string(index=False))
+    df_cal = pd.DataFrame(summary_rows)
+    print("\n=== Pooled Outer Test Calibration Summary ===")
+    print(df_cal.to_string(index=False))
 
-    xl_path = os.path.join(out_dir, "calibrationnew_exact_summary.xlsx")
+    xl_path = os.path.join(out_dir, "calibration_summary.xlsx")
     with pd.ExcelWriter(xl_path) as w:
         df_temps.to_excel(w, sheet_name="Fold_Temperatures", index=False)
-        df_s3.to_excel(w, sheet_name="Table_S3_Calibration", index=False)
+        df_cal.to_excel(w, sheet_name="Calibration_Summary", index=False)
+
+    oof_cal_path = os.path.join(out_dir, "oof_predictions_calibrated.csv")
+    pd.DataFrame(oof_rows).to_csv(oof_cal_path, index=False)
 
     fig_dir = os.path.join(out_dir, "figures")
     os.makedirs(fig_dir, exist_ok=True)
-    pdf_path = os.path.join(fig_dir, "fig3_calibration_new.pdf")
-    plot_fig3(y_pool, pu_pool, pc_pool, pdf_path)
+    pdf_path = os.path.join(fig_dir, "fig3_calibration_uncertainty.pdf")
+    plot_calibration_curves(y_pool, pu_pool, pc_pool, pdf_path)
     print(f"\nSaved Calibration Excel to: {xl_path}")
-    print(f"Saved Figure 3 PDF to: {pdf_path}")
+    print(f"Saved Calibrated OOF CSV to: {oof_cal_path}")
+    print(f"Saved Calibration Figure PDF to: {pdf_path}")
 
 
 if __name__ == "__main__":
