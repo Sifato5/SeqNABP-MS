@@ -50,7 +50,7 @@ seqnabp/
 All experiments and scripts were verified on Linux with an NVIDIA Tesla V100-PCIE GPU (32 GB) using the following exact package versions:
 * **Python**: `3.12.11`
 * **PyTorch**: `2.5.1` (`CUDA 12.4`)
-* **mamba-ssm**: `2.2.4` *(runs directly via its built-in PyTorch selective-scan fallback; compiling `causal-conv1d` separately is not required)*
+* **mamba-ssm**: `2.2.4` 
 * **scikit-learn**: `1.7.2`
 * **safetensors**: `0.8.0`
 * **numpy**: `2.3.1`
@@ -91,18 +91,13 @@ All experiments and scripts were verified on Linux with an NVIDIA Tesla V100-PCI
 ## Usage
 
 ### 1. Prepare Pretrained ESM-2 Weight Files
-Download the official ESM-2 3B checkpoint and its companion contact-regression weights from the [Meta FAIR ESM repository](https://github.com) into `data/`:
+Download the official ESM-2 3B checkpoint and its companion contact-regression weights from [here](https://zenodo.org/records/7566741) into `data/`:
 
 | File Path | Purpose |
 | :--- | :--- |
 | `data/esm2_t36_3B_UR50D.pt` | Pretrained ESM-2 3B model weights |
 | `data/esm2_t36_3B_UR50D-contact-regression.pt` | Companion contact-regression weights required by `fair-esm` |
 
-```bash
-mkdir -p data
-wget -P data https://fbaipublicfiles.com
-wget -P data https://fbaipublicfiles.com
-```
 
 ### 2. Prepare Input CSV (`data/proteins.csv`)
 A ready-to-run 160-protein balanced example (`40` sequences per class, unique `protein_id`s, and CD-HIT `cluster_id`s) is provided at `data/proteins_example.csv` (set `"data_csv": "data/proteins_example.csv"` in `config.json` for a quick test run, or place the full dataset at `data/proteins.csv`).
@@ -124,7 +119,7 @@ Train and evaluate SeqNABP-MS across all five homology-contr
 ```bash
 python -m src.cv --config config.json
 ```
-This saves model checkpoints (`fold_1.pt`–`fold_5.pt`), fold-wise metrics (`fold_metrics.
+This saves model checkpoints (`fold_1.pt`–`fold_5.pt`), fold-wise metrics.
 
 ### 5. Run Post-Hoc Temperature Scaling & Selective Prediction
 To fit per-fold temperature parameters (T1–T5) on each fold's internal validation split and evaluate calibrated probabilities
