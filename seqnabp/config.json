@@ -1,5 +1,5 @@
 {
-  "data_csv": "data/proteins_example.csv",
+  "data_csv": "data/proteins.csv",
   "esm_checkpoint": "data/esm2_t36_3B_UR50D.pt",
   "embedding_layer": 36,
   "max_length": 1500,
