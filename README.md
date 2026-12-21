@@ -17,7 +17,7 @@ SeqNABP-MS is a sequence-based deep learning framework for identifying nucleic a
 </p>
 
 * **PLM Residue Representations**: Extracts per-residue embeddings from ESM-2 (`esm2_t36_3B_UR50D`, Layer 36).
-* **Hybrid Sequence Encoder**: Combines multiscale residual dilated convolutions, selective state-space modeling (Mamba), and multi-head self-attention via adaptive gated fusion.
+* **Hybrid Sequence Encoder**: Applies multiscale residual dilated convolutions followed by a dual-path encoder combining selective state-space modeling (Mamba) and multi-head self-attention via adaptive gated fusion.
 * **Attentive Statistical Pooling**: Aggregates residue features using attention-weighted mean, standard deviation, global mean, and global max.
 * **Unified Multi-Task & Pathway Fusion**: Jointly optimizes direct four-class logits and hierarchical conditional pathways (`NABP -> DBP/RBP -> SSB/DSB`), followed by validation-fitted post-hoc temperature scaling for calibrated selective prediction.
 
